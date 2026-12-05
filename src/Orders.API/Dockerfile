@@ -1,0 +1,18 @@
+# Stage 1: build
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+
+# Copy the project file first so the restore step is cached
+COPY src/Orders.API/Orders.API.csproj src/Orders.API/
+RUN dotnet restore src/Orders.API/Orders.API.csproj
+
+# Copy the rest and publish
+COPY src/Orders.API/ src/Orders.API/
+RUN dotnet publish src/Orders.API/Orders.API.csproj -c Release -o /app/publish --no-restore
+
+# Stage 2: run
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "Orders.API.dll"]
