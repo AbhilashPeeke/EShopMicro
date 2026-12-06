@@ -28,7 +28,8 @@ services:
     command: >
       bash -c "
       /opt/mssql-tools18/bin/sqlcmd -C -S sqlserver -U sa -P 'Abhi@12345' -i /scripts/01_CatalogDb.sql &&
-      /opt/mssql-tools18/bin/sqlcmd -C -S sqlserver -U sa -P 'Abhi@12345' -i /scripts/02_OrdersDb.sql"
+      /opt/mssql-tools18/bin/sqlcmd -C -S sqlserver -U sa -P 'Abhi@12345' -i /scripts/02_OrdersDb.sql &&
+      /opt/mssql-tools18/bin/sqlcmd -C -S sqlserver -U sa -P 'Abhi@12345' -i /scripts/03_IdentityDb.sql"
     restart: "no"
     networks:
       - eshop-net
@@ -65,6 +66,26 @@ services:
       Services__CatalogUrl: "http://catalog-api:8080/"
     ports:
       - "5002:8080"
+    networks:
+      - eshop-net
+
+  identity-api:
+    build:
+      context: .
+      dockerfile: src/Identity.API/Dockerfile
+    container_name: identity-api
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__IdentityDb: "Server=sqlserver,1433;Database=IdentityDb;User Id=sa;Password=Abhi@12345;TrustServerCertificate=True"
+      Jwt__Key: "DevOnly_SuperSecretKey_AtLeast32Chars_123456"
+      Jwt__Issuer: "eshop-identity"
+      Jwt__Audience: "eshop-clients"
+      Jwt__ExpiryMinutes: "60"
+    ports:
+      - "5003:8080"
     networks:
       - eshop-net
 
