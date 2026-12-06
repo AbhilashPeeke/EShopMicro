@@ -68,6 +68,21 @@ services:
     networks:
       - eshop-net
 
+  gateway:
+    build:
+      context: .
+      dockerfile: src/Gateway/Dockerfile
+    container_name: gateway
+    depends_on:
+      - catalog-api
+      - orders-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Docker
+    ports:
+      - "5000:8080"
+    networks:
+      - eshop-net
+
 volumes:
   sqldata:
 
