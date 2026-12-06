@@ -97,8 +97,12 @@ services:
     depends_on:
       - catalog-api
       - orders-api
+      - identity-api
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Jwt__Key: "DevOnly_SuperSecretKey_AtLeast32Chars_123456"
+      Jwt__Issuer: "eshop-identity"
+      Jwt__Audience: "eshop-clients"
     ports:
       - "5000:8080"
     networks:
