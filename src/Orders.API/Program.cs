@@ -1,16 +1,26 @@
+using MassTransit;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Http.Resilience;
 using Orders.API.Clients;
 using Orders.API.Data;
+using Orders.API.Middleware;
 using Orders.API.Repositories;
 using Orders.API.Services;
-using MassTransit;
-using Microsoft.Extensions.Http.Resilience;
-using Orders.API.Middleware;
 using Polly;
+using Serilog;
+using System.Net.Sockets;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
+builder.Host.UseSerilog((ctx, cfg) => cfg
+    .ReadFrom.Configuration(ctx.Configuration)
+    .Enrich.FromLogContext()
+    .WriteTo.Console(outputTemplate:
+        "[{Timestamp:HH:mm:ss} {Level:u3}] [{CorrelationId}] {SourceContext}: {Message:lj}{NewLine}{Exception}"));
 
 builder.Services.AddControllers();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
@@ -27,6 +37,7 @@ builder.Services.AddHttpClient<ICatalogClient, CatalogClient>(client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["Services:CatalogUrl"]!);
 })
+.AddHttpMessageHandler<CorrelationIdHandler>()
 .AddResilienceHandler("catalog-pipeline", pipeline =>
 {
     // 1. Total budget for the call, including all retries
@@ -74,9 +85,46 @@ builder.Services.AddMassTransit(x =>
         cfg.ConfigureEndpoints(ctx);
     });
 });
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddTransient<CorrelationIdHandler>();
+
+var ordersDb = builder.Configuration.GetConnectionString("OrdersDb")!;
+var rabbitHost = builder.Configuration["RabbitMq:Host"]!;
+
+builder.Services.AddHealthChecks()
+    .AddAsyncCheck("sqlserver", async ct =>
+    {
+        try
+        {
+            await using var conn = new SqlConnection(ordersDb);
+            await conn.OpenAsync(ct);
+            await using var cmd = new SqlCommand("SELECT 1", conn);
+            await cmd.ExecuteScalarAsync(ct);
+            return HealthCheckResult.Healthy();
+        }
+        catch (Exception ex)
+        {
+            return HealthCheckResult.Unhealthy("SQL Server unreachable", ex);
+        }
+    }, new[] { "ready" })
+    .AddAsyncCheck("rabbitmq", async ct =>
+    {
+        try
+        {
+            using var tcp = new TcpClient();
+            await tcp.ConnectAsync(rabbitHost, 5672, ct);
+            return HealthCheckResult.Healthy();
+        }
+        catch (Exception ex)
+        {
+            return HealthCheckResult.Unhealthy("RabbitMQ unreachable", ex);
+        }
+    }, new[] { "ready" });
 
 var app = builder.Build();
 
+app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 
 // Configure the HTTP request pipeline.
@@ -91,5 +139,9 @@ app.UseHttpsRedirection();
 app.UseAuthorization();
 
 app.MapControllers();
-
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready")
+});
 app.Run();
