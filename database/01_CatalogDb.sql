@@ -14,4 +14,13 @@ BEGIN
         CONSTRAINT PK_Products PRIMARY KEY CLUSTERED (Id)
     );
 END
+IF OBJECT_ID('dbo.ProcessedMessages', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ProcessedMessages
+    (
+        MessageId   UNIQUEIDENTIFIER NOT NULL,
+        ProcessedAt DATETIME2        NOT NULL CONSTRAINT DF_ProcessedMessages_At DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_ProcessedMessages PRIMARY KEY CLUSTERED (MessageId)
+    );
+END
 GO

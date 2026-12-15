@@ -2,6 +2,8 @@
 using Orders.API.Dtos;
 using Orders.API.Entities;
 using Orders.API.Repositories;
+using MassTransit;
+using EShop.Contracts;
 
 namespace Orders.API.Services;
 
@@ -9,11 +11,13 @@ public class OrderService : IOrderService
 {
     private readonly IOrderRepository _repository;
     private readonly ICatalogClient _catalog;
+    private readonly IPublishEndpoint _publisher;
 
-    public OrderService(IOrderRepository repository, ICatalogClient catalog)
+    public OrderService(IOrderRepository repository, ICatalogClient catalog, IPublishEndpoint publisher)
     {
         _repository = repository;
         _catalog = catalog;
+        _publisher = publisher;
     }
 
     public async Task<List<OrderDto>> GetAllAsync()
@@ -48,6 +52,7 @@ public class OrderService : IOrderService
         };
 
         await _repository.AddAsync(order);
+        await _publisher.Publish(new OrderCreated(order.Id, order.ProductId, order.Quantity, order.CreatedAt));
         return new OrderResult(ToDto(order), null);
     }
 
