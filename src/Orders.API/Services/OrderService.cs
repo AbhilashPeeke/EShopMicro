@@ -12,12 +12,14 @@ public class OrderService : IOrderService
     private readonly IOrderRepository _repository;
     private readonly ICatalogClient _catalog;
     private readonly IPublishEndpoint _publisher;
+    private readonly IHttpContextAccessor _httpContextAccessor;
 
-    public OrderService(IOrderRepository repository, ICatalogClient catalog, IPublishEndpoint publisher)
+    public OrderService(IOrderRepository repository, ICatalogClient catalog, IPublishEndpoint publisher, IHttpContextAccessor httpContextAccessor)
     {
         _repository = repository;
         _catalog = catalog;
         _publisher = publisher;
+        _httpContextAccessor = httpContextAccessor;
     }
 
     public async Task<List<OrderDto>> GetAllAsync()
@@ -52,7 +54,11 @@ public class OrderService : IOrderService
         };
 
         await _repository.AddAsync(order);
-        await _publisher.Publish(new OrderCreated(order.Id, order.ProductId, order.Quantity, order.CreatedAt));
+        var correlationId = _httpContextAccessor.HttpContext?
+                            .Response.Headers["X-Correlation-Id"].FirstOrDefault() ?? "none";
+
+        await _publisher.Publish(new OrderCreated(order.Id, order.ProductId, order.Quantity, order.CreatedAt),
+            ctx => ctx.Headers.Set("X-Correlation-Id", correlationId));
         return new OrderResult(ToDto(order), null);
     }
 
