@@ -36,7 +36,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("authenticated", p => p.RequireAuthenticatedUser());
     options.AddPolicy("admin", p => p.RequireRole("Admin"));
 });
-
+//cores added
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
 
